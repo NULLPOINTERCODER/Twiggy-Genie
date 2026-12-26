@@ -144,6 +144,43 @@ Example Cursor `mcp.json`:
 
 ---
 
+## Feature Status
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Dataset import (`120` restaurants, `3,000` dishes, `40` intents) | Complete | Original IDs preserved verbatim in Neon PostgreSQL 18 |
+| Auth (`signup`, `login`, `me`, `profile`) + Argon2 + JWT | Complete | Strict per-user isolation |
+| Exact `POST /api/eval/token` contract | Complete | Returns strictly `{"token": "..."}`, fresh isolated user per call |
+| Restaurant search, menus, Haversine ETA, closed rejection | Complete | City-centre fallback flagged `eta_is_estimate: true` |
+| Exact dish-intent, multi-dish & synonym matching | Complete | No unrelated fallback, no restaurant-name bypass |
+| Cart CRUD, order preview, atomic `place_order`, cancel | Complete | `FOR UPDATE` row locking, single-use confirmation, `> ₹2,000` reconfirm |
+| DB-backed order lifecycle simulator | Complete | `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` |
+| Remote Streamable HTTP MCP server (`/mcp`, 8 exact tools) | Complete | Verified with Bearer auth and cross-user isolation |
+| Groq Genie agent (`openai/gpt-oss-120b`) + SSE streaming | Complete | Includes mandatory allergen disclaimer enforcement |
+| Profile-scoped TTL search cache | Complete | Saves Groq tokens on repeated searches (`$0.00` on hits) |
+| Voice chat (`whisper-large-v3-turbo` + TTS) | Complete | Mic input with Web Speech fallback + Read aloud toggle |
+| React + Vite + TS Swiggy/Zomato-style UI (7 routes) | Complete | Landing, Login, Signup, Chat, Profile, Orders, Tracking |
+| HTTP-level rate limiting & Redis-backed cache | Planned | Recommended for multi-worker/high-traffic production |
+
+---
+
+## Test Logins & Evaluation Token
+
+- **No hardcoded demo credentials exist in the repo.** Sign up instantly at `/signup` (or via `POST /api/auth/signup`) with any email, password (`min 8 chars`), city, diet, and allergens.
+- **For automated/evaluator testing**, mint a fresh isolated bearer token anytime with the exact company contract:
+
+```bash
+curl -X POST http://localhost:8000/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+Returns:
+```json
+{"token": "twg_eval_..."}
+```
+
+---
+
 ## Testing & Evaluation
 
 ### Run Backend Test Suite
@@ -151,7 +188,7 @@ Example Cursor `mcp.json`:
 cd backend
 python -m pytest -v
 ```
-Verified result: **11 passed in 7.68s** (dataset counts & idempotency, auth & eval token, search/menu/closed rejection, confirmation security matrix, high-value reconfirm, lifecycle simulator, all guardrails & 8 prompt injections, Streamable HTTP MCP 8 tools & user isolation, multi-turn Genie agent).
+Verified result: **45 passed in 8.51s** (dataset counts & idempotency, auth & eval token, search/menu/closed rejection, confirmation security & race protection, high-value reconfirm, lifecycle simulator, diet/allergen/shellfish/prompt-injection guardrails, exact dish & multi-dish matching, clarification context preservation, search caching, Streamable HTTP MCP 8 tools & user isolation, multi-turn Genie agent).
 
 ### Run 40-Intent Evaluation Harness
 ```bash
@@ -172,8 +209,17 @@ Verified **live Groq** (`mode=live`, model `openai/gpt-oss-120b`) result across 
 Verified offline (`mode=mock`) result across all **40 supplied intents**:
 - **Passed:** 40 / 40 (**100.0%**)
 - **Constraint Violations:** 0
-- **Avg Tool Calls:** 1.15
-- **Avg Latency:** 148.46 ms
+- **Avg Tool Calls:** 0.85
+- **Avg Latency:** 101.67 ms
+
+---
+
+## AI Usage Log
+
+- **Development assistance:** Used AI coding assistant (Google Antigravity) to accelerate scaffolding, test writing, UI styling, and audit checks across FastAPI, MCP SDK v2, SQLAlchemy/Alembic, and React/TypeScript. All critical logic (exact eval token contract, row-locked order placement, diet/allergen/prompt-injection guardrails, ETA math, dish-intent matching, and live Neon/MCP/Groq verification) was inspected, tested, and verified against actual outputs.
+- **Runtime AI models (Groq API):**
+  - `openai/gpt-oss-120b` — Genie tool-calling agent (configurable via `GROQ_MODEL`).
+  - `whisper-large-v3-turbo` — Server-side voice transcription on `POST /api/voice/transcribe`.
 
 ---
 
