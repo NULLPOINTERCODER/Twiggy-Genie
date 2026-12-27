@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { UtensilsCrossed } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { wakeServer } from '../services/api';
 import { CANONICAL_ALLERGENS, SUPPORTED_CITIES, type DietType } from '../types';
 
 export function SignupPage() {
@@ -16,6 +17,10 @@ export function SignupPage() {
   const [address, setAddress] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    wakeServer();
+  }, []);
 
   const toggleAllergen = (a: string) => {
     setAllergens((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));

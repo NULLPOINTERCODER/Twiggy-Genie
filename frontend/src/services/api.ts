@@ -20,6 +20,15 @@ export function setToken(token: string | null): void {
   else localStorage.removeItem(TOKEN_KEY);
 }
 
+export function wakeServer(): void {
+  if (!API_BASE) return;
+  fetch(`${API_BASE}/health`, { method: 'GET' }).catch(() => {
+    // Best-effort wake-up ping for Render free-tier cold starts.
+  });
+}
+
+const RETRY_DELAYS_MS = [3000, 6000];
+
 async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
@@ -28,7 +37,26 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  let res: Response | null = null;
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+      break;
+    } catch (err) {
+      const isNetworkError = err instanceof TypeError;
+      if (!isNetworkError || attempt === RETRY_DELAYS_MS.length) {
+        throw new Error(
+          'Unable to reach the server. It may be waking up from sleep—please wait a few seconds and try again.',
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+    }
+  }
+
+  if (!res) {
+    throw new Error('Unable to reach the server. Please try again.');
+  }
+
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     try {

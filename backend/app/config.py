@@ -60,9 +60,18 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> List[str]:
-        origins = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
-        if self.frontend_url and self.frontend_url not in origins:
-            origins.append(self.frontend_url)
+        candidates = [o.strip().rstrip("/") for o in self.cors_origins.split(",")]
+        if self.frontend_url:
+            candidates.append(self.frontend_url.strip().rstrip("/"))
+
+        seen: set[str] = set()
+        origins: List[str] = []
+        for origin in candidates:
+            # Never combine wildcard origins with allow_credentials=True.
+            if not origin or origin == "*" or origin in seen:
+                continue
+            seen.add(origin)
+            origins.append(origin)
         return origins
 
     @property
